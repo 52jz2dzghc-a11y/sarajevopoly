@@ -37,13 +37,17 @@ body{margin:0;font-family:Nunito,system-ui,sans-serif;background:radial-gradient
 #ctl input,#land input{font:inherit;width:100%;padding:14px;border-radius:12px;border:0;margin:8px 0}
 #ctl .card{background:rgba(0,0,0,.28);border-radius:16px;padding:14px;margin:10px 0;border:1px solid rgba(255,255,255,.1)}
 .big{font-size:34px;font-weight:900;color:var(--gold)}.sm{font-size:15px;opacity:.9}
-#land{max-width:480px;margin:10vh auto;padding:28px 20px;text-align:center;background:rgba(0,0,0,.25);border-radius:24px;border:2px solid var(--gold)}#land h1{font-size:44px}</style>
+#land{max-width:480px;margin:10vh auto;padding:28px 20px;text-align:center;background:rgba(0,0,0,.25);border-radius:24px;border:2px solid var(--gold)}#land h1{font-size:44px}#lv{display:none;min-height:100vh;align-items:center;justify-content:center;padding:14px}.lp{background:rgba(0,0,0,.3);border:2px solid var(--gold);border-radius:24px;padding:22px;text-align:center;max-width:780px}.lt{font-family:'Playfair Display',serif;color:var(--gold);margin:0 0 14px;font-size:34px}.lrow{display:flex;flex-wrap:wrap;gap:24px;justify-content:center;align-items:center}
+.c .n{overflow-wrap:anywhere}
+@media (max-aspect-ratio:1/1){#wrap{flex-direction:column;height:auto;min-height:100vh;justify-content:flex-start;padding:6px}#b{width:98vw;border-width:4px}.c{font-size:clamp(5px,1.55vw,10px)}.tk span{font-size:clamp(11px,3.4vw,22px)}#side{width:98vw;height:auto}#pls{display:grid;grid-template-columns:1fr 1fr}.pl{font-size:14px}#lg{min-height:120px;font-size:13px}#mid h1{font-size:5vw}#mid h2{font-size:3.6vw}#dice{font-size:12vw}#card{font-size:3vw}}
+</style>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script></head><body>
 <div id="land"><h1>SARAJEVOPOLY</h1><p>Monopol za 2 do 4 igrača, cijeli Sarajevo.</p>
 <button onclick="hostStart()">📺 Napravi sobu (TV ili laptop)</button><p>ili na mobitelu:</p>
 <input id="lc" placeholder="Kod sobe, npr. ABCD EFGH" style="text-align:center;text-transform:uppercase"><button onclick="joinRoom()">📱 Pridruži se sobi</button></div>
 <div id="ctl" hidden></div>
+<div id="lv"></div>
 <div id="wrap" style="display:none"><div id="b"><div id="mid"><svg class="sky" viewBox="0 0 400 90" preserveAspectRatio="xMidYMax slice"><g fill="#7a0f1c" opacity=".16"><path d="M0 90V60l20-12 20 12v30zM50 90V50h30v40zM90 90V38l4-26 4 26v52zM110 90V55q20-30 40 0v35zM160 90V45h40v45zM210 90V30l4-24 4 24v60zM230 90V52l22-14 22 14v38zM280 90V40h30v50zM320 90V62l25-16 25 16v28zM375 90V50l4-30 4 30v40z"/></g></svg><h1>SARAJEVOPOLY</h1><div id="info"></div><div id="dice"></div><div id="card" hidden></div></div></div><div id="side"><div id="pls"></div><div id="lg"></div></div></div>
 <script>
 let D=null,S=null,isHost=false,code='',pid=null,tok=null,peer=null,conn=null,hostConns=[];
@@ -144,7 +148,7 @@ function handle(m,c){
  bcast()}
 function bcast(){D={sq:SQ,bcost:BCOST,code,s:S};hostConns.forEach(c=>c.open&&c.send(D));drawBoard()}
 function hostStart(){isHost=true;code=Array.from({length:8},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
- S=mk();$('land').style.display='none';$('wrap').style.display='flex';
+ S=mk();$('land').style.display='none';
  peer=new Peer('sp26-'+code);
  peer.on('error',e=>{if(e.type==='unavailable-id')location.reload();else alert('Veza: '+e.type)});
  peer.on('open',()=>bcast());
@@ -158,8 +162,8 @@ function joinRoom(c0){code=(c0||$('lc').value).toUpperCase().replace(/[^A-Z]/g,'
 function pos(i){let r,c;if(i<=10){r=11;c=11-i}else if(i<=19){c=1;r=11-(i-10)}else if(i<=30){r=1;c=1+(i-20)}else{c=11;r=1+(i-30)}return[r,c]}
 const ICON={start:'➡️',jail:'🚓',free:'☕',goto:'🚠',c:'🍀',k:'🏘️',tax:'💸',r:'🚋',u:'💡'};
 function lobby(){const{s,code}=D,url=location.href.split('?')[0].split('#')[0]+'?c='+code,seats=[0,1,2,3].map(i=>{const p=s.players[i];return '<div class="seat">'+(p?p.token+' <b>'+p.name+'</b> <small>Mjesto zauzeto</small><button onclick="send({t:&apos;kick&apos;,code:&apos;'+code+'&apos;,pid:&apos;'+p.id+'&apos;})">✕</button>':'<span style="opacity:.5">Slobodno mjesto</span>')+'</div>'}).join('');
-return '<div style="display:flex;gap:20px;align-items:center"><div><div style="width:min(30vh,22vw);background:#fff;padding:6px;border-radius:8px">'+qrSvg(url)+'</div><div>KOD SOBE</div><div style="font-size:clamp(20px,4vh,40px);font-weight:bold;letter-spacing:.1em">'+code.slice(0,4)+' '+code.slice(4)+'</div><small>Skeniraj QR kod kamerom mobitela ili otvori ovaj link na mobitelu i upiši kod</small></div><div style="text-align:left;min-width:230px">'+seats+'<button class="go" '+(s.players.length<2?'disabled':'')+' onclick="send({t:&apos;start&apos;,code:&apos;'+code+'&apos;})">⚔️ Započni partiju</button></div></div>'}
-function drawBoard(){const{sq,s}=D,b=document.getElementById('b'),mid=document.getElementById('mid');
+return '<div class="lp"><h2 class="lt">Okupite družinu</h2><div class="lrow"><div><div style="width:min(260px,60vw);margin:auto;background:#fff;padding:6px;border-radius:8px">'+qrSvg(url)+'</div><div>KOD SOBE</div><div style="font-size:32px;font-weight:bold;letter-spacing:.1em">'+code.slice(0,4)+' '+code.slice(4)+'</div><small>Skeniraj QR kod kamerom mobitela ili otvori ovaj link na mobitelu i upiši kod</small></div><div style="text-align:left;width:min(340px,86vw)">'+seats+'<button class="go" '+(s.players.length<2?'disabled':'')+' onclick="send({t:&apos;start&apos;,code:&apos;'+code+'&apos;})">⚔️ Započni partiju</button></div></div></div>'}
+function drawBoard(){const{sq,s}=D;const lv=$('lv');if(s.phase==='lobby'){$('wrap').style.display='none';lv.style.display='flex';lv.innerHTML=lobby();return}lv.style.display='none';$('wrap').style.display='flex';const b=document.getElementById('b'),mid=document.getElementById('mid');
  b.querySelectorAll('.c').forEach(x=>x.remove());const cur=s.players[s.turn];
  sq.forEach(q=>{const[r,c]=pos(q.i),d=document.createElement('div');d.className='c'+(cur&&s.phase!=='lobby'&&cur.pos===q.i?' cur':'')+(['start','jail','free','goto'].includes(q.type)?' corner':'');d.style.gridArea=r+'/'+c;
   const o=s.players.find(p=>p.id===s.owner[q.i]),h=s.houses[q.i]||0;
