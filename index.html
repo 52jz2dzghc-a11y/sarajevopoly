@@ -1,0 +1,183 @@
+<!doctype html><html lang="bs"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>SARAJEVOPOLY</title>
+<style>*{box-sizing:border-box}body{margin:0;font-family:Georgia,serif;background:#7a0f1c;color:#f6efe0}
+#wrap{display:flex;gap:16px;padding:10px;height:100vh;align-items:center;justify-content:center}
+#b{display:grid;grid-template:repeat(11,1fr)/repeat(11,1fr);width:min(96vh,62vw);aspect-ratio:1;background:#f6efe0;border:4px solid #2b0509;position:relative}
+.c{border:1px solid #2b0509;color:#222;font-size:min(.95vh,.8vw);font-size:clamp(7px,1.05vh,13px);display:flex;flex-direction:column;justify-content:space-between;text-align:center;position:relative;overflow:hidden;background:#fbf6e9}
+.c .bar{height:22%;display:flex;align-items:center;justify-content:center;font-size:1.2em;color:#fff}.c .n{padding:1px;font-weight:bold}.c .pr{font-size:.9em;padding-bottom:1px}
+.c .own{position:absolute;right:1px;bottom:1px;width:.9em;height:.9em;border-radius:50%;border:1px solid #000}
+.c.cur{outline:3px solid #e8b100;z-index:2}
+.tk{position:absolute;left:0;bottom:12%;font-size:clamp(14px,2.6vh,30px);line-height:1;z-index:3;text-shadow:0 0 3px #fff}
+#mid{grid-area:2/2/11/11;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#c9e4c5;color:#222;padding:8px;text-align:center}
+h1{margin:0;color:#7a0f1c;letter-spacing:.2em;font-size:clamp(18px,4.5vh,48px)}#dice{font-size:clamp(30px,8vh,80px)}
+#card{background:#fff;border:3px solid #7a0f1c;border-radius:10px;padding:8px 14px;max-width:80%;margin:6px}
+#side{width:min(30vw,360px);display:flex;flex-direction:column;gap:8px;height:96vh}
+.pl{background:#9b1b2b;border-radius:10px;padding:8px 10px;font-size:clamp(14px,2.2vh,22px)}.pl.t{background:#e8b100;color:#222}.pl.o{opacity:.4}
+#lg{flex:1;overflow:hidden;background:#2b0509;border-radius:10px;padding:8px;font-size:clamp(12px,1.9vh,18px);display:flex;flex-direction:column;justify-content:flex-end}
+#lobby{font-size:clamp(14px,2.4vh,24px)}code{background:#fff;padding:2px 6px;border-radius:4px;color:#7a0f1c}.seat{background:#fff;border-radius:8px;padding:8px;margin:4px 0;font-size:clamp(14px,2.4vh,22px)}.seat button{float:right;border:0;border-radius:50%}.go{margin-top:8px;font-size:clamp(14px,2.4vh,22px);padding:10px 16px;border-radius:10px;border:0;background:#7a0f1c;color:#fff;width:100%}.go:disabled{opacity:.4}#ctl{padding:14px;font-size:18px;max-width:520px;margin:auto}#ctl h1{color:#f6efe0;font-size:32px;margin:6px 0}
+#ctl button{font:inherit;font-weight:bold;border:0;border-radius:12px;padding:16px;margin:5px 0;width:100%;background:#e8b100;color:#2b0509}#ctl button:disabled{opacity:.3}
+.ptk{display:inline-block;width:23%;font-size:36px;background:#9b1b2b;border-radius:12px;padding:6px 0;text-align:center;margin:1%}.ptk.sel{background:#e8b100}.ptk.x{opacity:.2}
+#ctl input,#land input{font:inherit;width:100%;padding:14px;border-radius:12px;border:0;margin:8px 0}#ctl .card{background:#9b1b2b;border-radius:12px;padding:12px;margin:10px 0}
+.big{font-size:34px;font-weight:bold}.sm{font-size:15px;opacity:.9}.dot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px}
+#land{max-width:480px;margin:8vh auto;padding:16px;text-align:center}#land h1{color:#f6efe0;font-size:40px}#land button{font:inherit;font-weight:bold;border:0;border-radius:12px;padding:18px;margin:8px 0;width:100%;background:#e8b100;color:#2b0509}</style>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script></head><body>
+<div id="land"><h1>SARAJEVOPOLY</h1><p>Monopol za 2 do 4 igrača, cijeli Sarajevo.</p>
+<button onclick="hostStart()">📺 Napravi sobu (TV ili laptop)</button><p>ili na mobitelu:</p>
+<input id="lc" placeholder="Kod sobe, npr. ABCD EFGH" style="text-align:center;text-transform:uppercase"><button onclick="joinRoom()">📱 Pridruži se sobi</button></div>
+<div id="ctl" hidden></div>
+<div id="wrap" style="display:none"><div id="b"><div id="mid"><h1>SARAJEVOPOLY</h1><div id="info"></div><div id="dice"></div><div id="card" hidden></div></div></div><div id="side"><div id="pls"></div><div id="lg"></div></div></div>
+<script>
+let D=null,S=null,isHost=false,code='',pid=null,tok=null,peer=null,conn=null,hostConns=[];
+const $=id=>document.getElementById(id);
+const key=()=>'sp_pid_'+code;
+const send=o=>{if(isHost)handle(o,null);else if(conn&&conn.open)conn.send(o)};
+const act=(a,x)=>send(Object.assign({t:'act',code,pid,a},x||{}));
+function qrSvg(t){const q=qrcode(0,'M');q.addData(t);q.make();return q.createSvgTag({cellSize:4,margin:0,scalable:true})}
+const G={brown:'#8b5a3c',lb:'#8fd3f4',pink:'#e85d9b',orange:'#f39c34',red:'#d62828',yellow:'#f4d03f',green:'#2e9e5b',dkb:'#1d3f9e',rail:'#555',util:'#999'};
+const SQ=[
+['Latinska ćuprija (START)','start'],['Hrasno','p','brown',60],['Komšiluk','k'],['Alipašino polje','p','brown',60],['Porez na imovinu','tax',null,200],
+['Autobuska stanica','r',null,200],['Otoka','p','lb',100],['Sarajevska sreća','c'],['Stup','p','lb',100],['Ilidža','p','lb',120],
+['Zadržan na punktu','jail'],['Dobrinja','p','pink',140],['Elektroprivreda BiH','u',null,150],['Mojmilo','p','pink',140],['Grbavica','p','pink',160],
+['Željeznička stanica','r',null,200],['Vogošća','p','orange',180],['Komšiluk','k'],['Hrasnica','p','orange',180],['Ilijaš','p','orange',200],
+['Kafa na Trebeviću','free'],['Koševo','p','red',220],['Sarajevska sreća','c'],['Bistrik','p','red',220],['Mejtaš','p','red',240],
+['Tramvajska stanica Ilidža','r',null,200],['Marijin Dvor','p','yellow',260],['Skenderija','p','yellow',260],['Vodovod i kanalizacija','u',null,150],['Ciglane','p','yellow',280],
+['Vozi te žičara!','goto'],['Vraca','p','green',300],['Bjelave','p','green',300],['Komšiluk','k'],['Banjski brijeg','p','green',320],
+['Aerodrom Butmir','r',null,200],['Sarajevska sreća','c'],['Baščaršija','p','dkb',350],['Komunalna taksa','tax',null,100],['Vijećnica','p','dkb',400]
+].map((s,i)=>({i,name:s[0],type:s[1],group:s[2]||null,price:s[3]||0,color:G[s[2]]||null}));
+const BCOST={brown:50,lb:50,pink:100,orange:100,red:150,yellow:150,green:200,dkb:200};
+const MULT=[1,5,15,45,80,125];
+const CH=[
+['Zapeo si u gužvi na Ilidži. Propuštaš jedan krug.',p=>{p.skip=true}],
+['Pobijedio si na šahu kod Vijećnice. Primi 100 KM.',p=>pay(p,-100)],
+['Dolazi snijeg, tramvaji kasne. Vrati se 3 polja nazad.',p=>move(p,-3,true)],
+['Pogodio si derbi Željo–Sarajevo. Primi 150 KM.',p=>pay(p,-150)],
+['Idi na Baščaršiju i naruči ćevape.',p=>goTo(p,36+1)],
+['Vozi te žičara na Trebević. Idi na punkt.',p=>jail(p)],
+['Prolazi inspekcija. Plati 60 KM kazne.',p=>pay(p,60)],
+['Idi na Latinsku ćupriju. Primi 200 KM.',p=>goTo(p,0)]];
+const KO=[
+['Komšinica ti je donijela pitu. Primi 50 KM.',p=>pay(p,-50)],
+['Kazna za parkiranje na trotoaru: 80 KM.',p=>pay(p,80)],
+['Plaćaš račun za grijanje: 120 KM.',p=>pay(p,120)],
+['Svi te časte kafom na Baščaršiji. Primi 20 KM od svakoga.',p=>{S.players.forEach(o=>{if(o!==p&&!o.out){pay(o,20,p)}})}],
+['Rođendan komšije. Daj 30 KM svakom igraču.',p=>{S.players.forEach(o=>{if(o!==p&&!o.out)pay(p,30,o)})}],
+['Prodao si stari fiću. Primi 100 KM.',p=>pay(p,-100)],
+['Popravka krova nakon oluje: 90 KM.',p=>pay(p,90)],
+['Povrat poreza. Primi 70 KM.',p=>pay(p,-70)]];
+function mk(){return {started:false,players:[],owner:{},houses:{},turn:0,phase:'lobby',dice:[0,0],log:[],winner:null,dbl:0,card:null}}
+const log=m=>{S.log.push(m);if(S.log.length>40)S.log.shift()};
+function own(i){return S.players.find(p=>p.id===S.owner[i])}
+function pay(p,amt,to){ // negative amt = receive
+ p.money-=amt; if(to)to.money+=amt;
+ if(p.money<0&&!p.out){const cred=to; p.out=true; log(p.name+' je bankrotirao!');
+  if(cred){cred.money+=p.money}
+  for(const k in S.owner){if(S.owner[k]===p.id){delete S.owner[k];delete S.houses[k]}} p.money=0;
+  const left=S.players.filter(x=>!x.out);if(left.length===1){S.winner=left[0].name;S.phase='over';log('POBJEDNIK: '+left[0].name+'!')}}
+}
+function goTo(p,i){if(i<p.pos){pay(p,-200);log(p.name+' prolazi START: +200 KM')}p.pos=i;land(p,true)}
+function move(p,n,noBonus){let np=(p.pos+n+40)%40;if(n>0&&np<p.pos){pay(p,-200);log(p.name+' prolazi START: +200 KM')}p.pos=np;land(p)}
+function jail(p){p.pos=10;p.jail=3;p.dbl=0;log(p.name+' je zadržan na punktu.')}
+function rent(i,dice){const s=SQ[i],o=own(i);
+ if(s.type==='r'){const n=SQ.filter(x=>x.type==='r'&&S.owner[x.i]===o.id).length;return 25*Math.pow(2,n-1)}
+ if(s.type==='u'){const n=SQ.filter(x=>x.type==='u'&&S.owner[x.i]===o.id).length;return dice*(n===2?10:4)}
+ const base=Math.round(s.price/10),h=S.houses[i]||0;
+ return h?base*MULT[h]:(mono(o,s.group)?base*2:base)}
+function mono(o,g){return SQ.filter(x=>x.group===g).every(x=>S.owner[x.i]===o.id)}
+function land(p){const s=SQ[p.pos];
+ if(s.type==='goto'){jail(p);return}
+ if(s.type==='tax'){log(p.name+' plaća '+s.name+': '+s.price+' KM');pay(p,s.price);return}
+ if(s.type==='c'||s.type==='k'){const dk=s.type==='c'?CH:KO,c=dk[Math.floor(Math.random()*dk.length)];
+  S.card={t:s.type==='c'?'Sarajevska sreća':'Komšiluk',text:c[0],who:p.name};log(p.name+': '+c[0]);c[1](p);return}
+ if(['p','r','u'].includes(s.type)){
+  if(!S.owner[s.i]){S.pending=s.i;return}
+  const o=own(s.i);if(o&&o!==p&&!o.out){const r=rent(s.i,S.dice[0]+S.dice[1]);log(p.name+' plaća '+r+' KM rente igraču '+o.name+' ('+s.name+')');pay(p,r,o)}}
+}
+function finish(){const p=S.players[S.turn];if(S.phase==='over')return;
+ S.phase=(S.lastDbl&&!p.jail&&!p.out)?'roll':'end';if(p.out)S.phase='end'}
+function nextTurn(){let n=S.players.length;for(let k=0;k<n;k++){S.turn=(S.turn+1)%n;const q=S.players[S.turn];if(q.out)continue;if(q.skip){q.skip=false;log(q.name+' propušta krug.');continue}break}S.phase='roll';S.dbl=0;S.card=null;S.pending=null}
+function act0(p,m){const cur=S.players[S.turn];
+ if(m.a==='start'&&S.phase==='lobby'&&S.players[0]===p&&S.players.length>=2){S.started=true;S.phase='roll';log('Igra počinje! '+cur.name+' je prvi.');return}
+ if(p!==cur||S.phase==='lobby'||S.phase==='over')return;
+ if(m.a==='roll'&&S.phase==='roll'){S.card=null;const d1=1+Math.floor(Math.random()*6),d2=1+Math.floor(Math.random()*6),dbl=d1===d2;S.dice=[d1,d2];S.lastDbl=false;
+  log(p.name+' baca '+d1+' i '+d2+(dbl?' (dubl)':''));
+  if(p.jail){if(dbl){p.jail=0;log(p.name+' izlazi sa punkta.');move(p,d1+d2)}else{p.jail--;if(p.jail===0){pay(p,50);log(p.name+' plaća 50 KM i izlazi.');move(p,d1+d2)}}}
+  else{if(dbl){p.dbl++;S.lastDbl=true}else p.dbl=0;
+   if(p.dbl===3){jail(p);S.lastDbl=false}else move(p,d1+d2)}
+  if(S.pending!=null&&S.phase!=='over')S.phase='buy';else finish();return}
+ if(m.a==='payjail'&&S.phase==='roll'&&p.jail&&p.money>=50){pay(p,50);p.jail=0;log(p.name+' plaća 50 KM i izlazi sa punkta.');return}
+ if(S.phase==='buy'&&m.a==='buy'){const s=SQ[S.pending];if(p.money>=s.price){pay(p,s.price);S.owner[s.i]=p.id;log(p.name+' kupuje '+s.name+' za '+s.price+' KM');S.pending=null;finish()}return}
+ if(S.phase==='buy'&&m.a==='skip'){log(p.name+' ne kupuje '+SQ[S.pending].name);S.pending=null;finish();return}
+ if(m.a==='build'&&['roll','end'].includes(S.phase)){const s=SQ[m.i];if(!s||s.type!=='p'||S.owner[s.i]!==p.id||!mono(p,s.group))return;
+  const h=S.houses[s.i]||0,c=BCOST[s.group];if(h>=5||p.money<c)return;
+  const minH=Math.min(...SQ.filter(x=>x.group===s.group).map(x=>S.houses[x.i]||0));if(h>minH)return;
+  pay(p,c);S.houses[s.i]=h+1;log(p.name+' gradi '+(h+1===5?'hotel':'avliju')+' na '+s.name);return}
+ if(m.a==='end'&&S.phase==='end'){nextTurn();log('Na redu: '+S.players[S.turn].name)}
+}
+
+function handle(m,c){
+ if(m.t==='join'&&!S.started){
+  if(S.players.length>=4||S.players.find(p=>p.token===m.token)){c&&c.send({err:'Mjesto ili figurica zauzeta'});return}
+  const p={id:Math.random().toString(36).slice(2,10),name:String(m.name||'Igrač').slice(0,14),token:m.token,money:1500,pos:0,jail:0,dbl:0,out:false};
+  S.players.push(p);c&&c.send({me:p.id});log(p.name+' se pridružio.')}
+ if(m.t==='start'&&S.players[0])act0(S.players[0],{a:'start'});
+ if(m.t==='kick'&&!S.started)S.players=S.players.filter(p=>p.id!==m.pid);
+ if(m.t==='act'){const p=S.players.find(x=>x.id===m.pid);if(p)act0(p,m)}
+ bcast()}
+function bcast(){D={sq:SQ,bcost:BCOST,code,s:S};hostConns.forEach(c=>c.open&&c.send(D));drawBoard()}
+function hostStart(){isHost=true;code=Array.from({length:8},()=>'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.floor(Math.random()*24)]).join('');
+ S=mk();$('land').style.display='none';$('wrap').style.display='flex';
+ peer=new Peer('sp26-'+code);
+ peer.on('error',e=>{if(e.type==='unavailable-id')location.reload();else alert('Veza: '+e.type)});
+ peer.on('open',()=>bcast());
+ peer.on('connection',c=>{hostConns.push(c);c.on('open',()=>c.send(D));c.on('data',m=>handle(m,c));c.on('close',()=>{hostConns=hostConns.filter(x=>x!==c)})})}
+function joinRoom(c0){code=(c0||$('lc').value).toUpperCase().replace(/[^A-Z]/g,'');if(code.length!==8)return alert('Kod ima 8 slova');
+ localStorage.setItem('sp_code',code);pid=localStorage.getItem(key());$('land').style.display='none';$('ctl').hidden=false;$('ctl').innerHTML='<h1>Spajam se…</h1>';
+ peer=new Peer();peer.on('error',e=>{alert(e.type==='peer-unavailable'?'Soba ne postoji':'Veza: '+e.type);location.href=location.href.split('?')[0]});
+ peer.on('open',()=>{conn=peer.connect('sp26-'+code,{reliable:true});conn.on('open',()=>conn.send({t:'watch',code}));
+  conn.on('data',m=>{if(m.me){pid=m.me;localStorage.setItem(key(),pid)}if(m.err)alert(m.err);if(m.sq){D=m;drawPlay()}});
+  conn.on('close',()=>{$('ctl').innerHTML='<h2>Veza prekinuta. Osvježi stranicu.</h2>'})})}
+function pos(i){let r,c;if(i<=10){r=11;c=11-i}else if(i<=19){c=1;r=11-(i-10)}else if(i<=30){r=1;c=1+(i-20)}else{c=11;r=1+(i-30)}return[r,c]}
+const ICON={start:'➡️',jail:'🚓',free:'☕',goto:'🚠',c:'🍀',k:'🏘️',tax:'💸',r:'🚋',u:'💡'};
+function lobby(){const{s,code}=D,url=location.href.split('?')[0].split('#')[0]+'?c='+code,seats=[0,1,2,3].map(i=>{const p=s.players[i];return '<div class="seat">'+(p?p.token+' <b>'+p.name+'</b> <small>Mjesto zauzeto</small><button onclick="send({t:&apos;kick&apos;,code:&apos;'+code+'&apos;,pid:&apos;'+p.id+'&apos;})">✕</button>':'<span style="opacity:.5">Slobodno mjesto</span>')+'</div>'}).join('');
+return '<div style="display:flex;gap:20px;align-items:center"><div><div style="width:min(30vh,22vw);background:#fff;padding:6px;border-radius:8px">'+qrSvg(url)+'</div><div>KOD SOBE</div><div style="font-size:clamp(20px,4vh,40px);font-weight:bold;letter-spacing:.1em">'+code.slice(0,4)+' '+code.slice(4)+'</div><small>Skeniraj QR kod kamerom mobitela ili otvori ovaj link na mobitelu i upiši kod</small></div><div style="text-align:left;min-width:230px">'+seats+'<button class="go" '+(s.players.length<2?'disabled':'')+' onclick="send({t:&apos;start&apos;,code:&apos;'+code+'&apos;})">⚔️ Započni partiju</button></div></div>'}
+function drawBoard(){const{sq,s}=D,b=document.getElementById('b'),mid=document.getElementById('mid');
+ b.querySelectorAll('.c').forEach(x=>x.remove());const cur=s.players[s.turn];
+ sq.forEach(q=>{const[r,c]=pos(q.i),d=document.createElement('div');d.className='c'+(cur&&s.phase!=='lobby'&&cur.pos===q.i?' cur':'');d.style.gridArea=r+'/'+c;
+  const o=s.players.find(p=>p.id===s.owner[q.i]),h=s.houses[q.i]||0;
+  d.innerHTML=(q.color&&q.type==='p'?'<div class="bar" style="background:'+q.color+'">'+(h===5?'🏨':'🏠'.repeat(h))+'</div>':'<div class="bar" style="color:#000">'+(ICON[q.type]||'')+'</div>')+'<div class="n">'+q.name+'</div><div class="pr">'+(q.price?q.price+' KM':'')+'</div>'+(o?'<div class="own" style="background:'+['#e63946','#1d9bf0','#2ecc71','#f1c40f'][s.players.indexOf(o)]+'"></div>':'');
+  const here=s.players.filter(p=>!p.out&&p.pos===q.i);if(here.length){const t=document.createElement('div');t.className='tk';t.textContent=here.map(p=>p.token).join('');d.appendChild(t)}
+  b.appendChild(d)});
+ b.appendChild(mid);
+ document.getElementById('info').innerHTML=s.phase==='lobby'?lobby():s.phase==='over'?'<h2>🏆 Pobjednik: '+s.winner+'</h2>':'<h2>Na redu: '+cur.token+' '+cur.name+'</h2>';
+ document.getElementById('dice').textContent=s.dice[0]?'🎲 '+s.dice[0]+' + '+s.dice[1]:'';
+ const cd=document.getElementById('card');cd.hidden=!s.card;if(s.card)cd.innerHTML='<b>'+s.card.t+'</b><br>'+s.card.text;
+ document.getElementById('pls').innerHTML=s.players.map((p,i)=>'<div class="pl '+(i===s.turn&&s.started?'t':'')+(p.out?' o':'')+'">'+p.token+' <b>'+p.name+'</b> &nbsp; '+p.money+' KM'+(p.jail?' 🚓':'')+'<br><small>polja: '+Object.keys(s.owner).filter(k=>s.owner[k]===p.id).length+'</small></div>').join('');
+ document.getElementById('lg').innerHTML=s.log.slice(-9).map(x=>'<div>'+x+'</div>').join('')}
+
+const TK=['☕','🚗','🚋','🌯'];
+function drawPlay(){const A=document.getElementById('ctl');if(!code){A.innerHTML='<h1>SARAJEVOPOLY</h1><p>Upiši kod sobe sa TV-a:</p><input id="cd" placeholder="ABCD EFGH" maxlength="9" style="text-transform:uppercase;text-align:center;font-size:28px">';return}if(!D)return;const{sq,s,bcost}=D,me=s.players.find(p=>p.id===pid);
+ if(!me){if(s.started){A.innerHTML='<h2>Igra je već počela.</h2>';return}
+  const taken=s.players.map(p=>p.token);if(!tok||taken.includes(tok))tok=TK.find(t=>!taken.includes(t));
+  const nm=document.getElementById('nm')?document.getElementById('nm').value:'';
+  A.innerHTML='<h1>SARAJEVOPOLY</h1><input id="nm" placeholder="Tvoje ime" value="'+nm+'"><p>Odaberi figuricu:</p>'+TK.map(t=>'<span class="ptk '+(t===tok?'sel ':'')+(taken.includes(t)?'x':'')+'" onclick="pick(&apos;'+t+'&apos;)">'+t+'</span>').join('')+'<button onclick="join()">Uđi u igru</button>';return}
+ if(s.phase==='lobby'){A.innerHTML='<h2>'+me.token+' '+me.name+'</h2><p>Igrači: '+s.players.map(p=>p.token+' '+p.name).join(', ')+'</p>'+(s.players[0]===me?'<button '+(s.players.length<2?'disabled':'')+' onclick="act(&apos;start&apos;)">Pokreni igru</button>':'<p>Čekamo da domaćin pokrene igru…</p>');return}
+ const my=s.players[s.turn]===me,ph=s.phase,q=sq[me.pos];
+ let h='<div class="card"><div class="big">'+me.token+' '+me.money+' KM</div><div class="sm">Stojiš na: '+q.name+(me.jail?' 🚓 (punkt, još '+me.jail+')':'')+'</div></div>';
+ if(s.phase==='over')h+='<h2>🏆 '+s.winner+'</h2>';
+ else if(me.out)h+='<h2>Bankrotirao si 😢</h2>';
+ else{h+=my?'<h2>Tvoj potez!</h2>':'<p>Na redu: '+s.players[s.turn].token+' '+s.players[s.turn].name+'</p>';
+  if(my&&ph==='buy'){const c=sq[s.pending];h+='<div class="card"><b>'+c.name+'</b><br>Cijena: '+c.price+' KM</div><button '+(me.money<c.price?'disabled':'')+' onclick="act(&apos;buy&apos;)">Kupi za '+c.price+' KM</button><button onclick="act(&apos;skip&apos;)">Ne kupuj</button>'}
+  else if(my){h+='<button '+(ph==='roll'?'':'disabled')+' onclick="act(&apos;roll&apos;)">🎲 Baci kockice</button>';
+   if(me.jail&&ph==='roll')h+='<button onclick="act(&apos;payjail&apos;)">Plati 50 KM i izađi</button>';
+   h+='<button '+(ph==='end'?'':'disabled')+' onclick="act(&apos;end&apos;)">Završi potez</button>'}
+  if(s.card)h+='<div class="card"><b>'+s.card.t+'</b><br>'+s.card.text+'</div>';
+  if(s.dice[0])h+='<p class="sm">Zadnje kockice: '+s.dice[0]+' + '+s.dice[1]+'</p>'}
+ const mine=sq.filter(x=>s.owner[x.i]===me.id);
+ h+='<h3>Moja polja</h3>'+(mine.length?mine.map(x=>{const hs=s.houses[x.i]||0,full=x.type==='p'&&sq.filter(y=>y.group===x.group).every(y=>s.owner[y.i]===me.id);
+  return '<div class="card"><span class="dot" style="background:'+(x.color||'#999')+'"></span>'+x.name+(hs?' '+(hs===5?'🏨':'🏠'.repeat(hs)):'')+(my&&full&&hs<5&&['roll','end'].includes(ph)?'<br><button onclick="act(&apos;build&apos;,{i:'+x.i+'})">'+(hs===4?'Gradi hotel':'Gradi avliju')+' ('+bcost[x.group]+' KM)</button>':'')+'</div>'}).join(''):'<p class="sm">Još nemaš nijedno polje.</p>');
+ h+='<h3>Događaji</h3><div class="sm">'+s.log.slice(-5).reverse().join('<br>')+'</div>';A.innerHTML=h}
+function pick(t){tok=t;drawPlay()}
+function join(){const n=document.getElementById('nm').value||'Igrač';send({t:'join',code,name:n,token:tok})}
+
+const qc=new URLSearchParams(location.search).get('c');if(qc)joinRoom(qc);
+</script></body></html>
