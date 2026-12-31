@@ -1,7 +1,2 @@
-Ovdje ubaci fotografije sa ovim tacnim imenima (jpg):
-latinska.jpg (Latinska cuprija, polje START)
-bascarsija.jpg (Bascarsija / Sebilj)
-vijecnica.jpg (Vijecnica)
-zicara.jpg (Zicara / Trebevic)
-trebevic.jpg (Kafa na Trebevicu)
-Dok slike ne postoje, igra koristi obicna polja.
+Ilustracije su SVG fajlovi: latinska.svg, bascarsija.svg, vijecnica.svg, zicara.svg, trebevic.svg.
+Mozes ih zamijeniti svojim slikama istog imena (SVG), a u index.html promijeniti ekstenziju u PH popisu ako koristis jpg.
